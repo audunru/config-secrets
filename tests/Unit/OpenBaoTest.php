@@ -4,6 +4,7 @@ namespace audunru\ConfigSecrets\Tests\Unit;
 
 use audunru\ConfigSecrets\Gateways\OpenBao;
 use audunru\ConfigSecrets\Services\UpdateConfiguration;
+use Exception;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
@@ -201,6 +202,57 @@ class OpenBaoTest extends TestCase
             $this->getSecrets();
         } finally {
             $this->assertAlert('Error decoding response from OpenBao', UnexpectedValueException::class);
+        }
+    }
+
+    public static function httpErrors(): array
+    {
+        return [
+            'login connection error' => ['login', 'connection', 'secret-456'],
+            'login 403' => ['login', 403, 'secret-456'],
+            'read connection error' => ['read', 'connection', 's.token'],
+            'read 404' => ['read', 404, 's.token'],
+        ];
+    }
+
+    #[DataProvider('httpErrors')]
+    public function test_credentials_are_not_in_stack_traces(string $request, int|string $error, string $credential)
+    {
+        $failure = $error === 'connection' ? Http::failedConnection() : Http::response([], $error);
+        $responses = $request === 'login'
+            ? [self::LOGIN_URL => $failure]
+            : $this->fakeLogin() + [self::READ_URL => $failure];
+
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+        Log::spy();
+        Http::fake($responses);
+        $exception = null;
+
+        try {
+            $this->getSecrets();
+        } catch (Exception $caught) {
+            $exception = $caught;
+        } finally {
+            ini_set('zend.exception_ignore_args', $ignoreArgs);
+        }
+
+        $this->assertNotNull($exception);
+        Log::shouldHaveReceived('alert')->once()->with(Mockery::any(), ['exception' => $exception]);
+
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            $strings = [];
+            $frames = array_filter(
+                $current->getTrace(),
+                fn (array $frame) => ! str_starts_with($frame['class'] ?? '', 'audunru\\ConfigSecrets\\Tests\\')
+                    && ! str_starts_with($frame['class'] ?? '', 'PHPUnit\\'),
+            );
+            $args = array_map(fn (array $frame) => $frame['args'] ?? [], $frames);
+            array_walk_recursive($args, function ($value) use (&$strings) {
+                if (is_string($value)) {
+                    $strings[] = $value;
+                }
+            });
+            $this->assertNotContains($credential, $strings);
         }
     }
 }

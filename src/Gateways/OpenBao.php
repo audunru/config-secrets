@@ -3,10 +3,13 @@
 namespace audunru\ConfigSecrets\Gateways;
 
 use Exception;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use JsonException;
+use RuntimeException;
 use SensitiveParameter;
 use UnexpectedValueException;
 
@@ -65,16 +68,15 @@ class OpenBao
                 ->post($address.'/v1/auth/approle/login', ['role_id' => $roleId, 'secret_id' => $secretId])
                 ->throw()
                 ->json('auth.client_token');
-
-            if (! is_string($token) || $token === '') {
-                throw new UnexpectedValueException('OpenBao login response has no client token');
-            }
-
-            return $token;
         } catch (Exception $exception) {
-            logger()->alert('Error logging in to OpenBao', ['exception' => $exception]);
-            throw $exception;
+            $this->logAndThrow('Error logging in to OpenBao', $this->withoutArguments($exception));
         }
+
+        if (! is_string($token) || $token === '') {
+            $this->logAndThrow('Error logging in to OpenBao', new UnexpectedValueException('OpenBao login response has no client token'));
+        }
+
+        return $token;
     }
 
     /**
@@ -89,8 +91,7 @@ class OpenBao
                 ->throw()
                 ->body();
         } catch (Exception $exception) {
-            logger()->alert('Error reading secret from OpenBao', ['exception' => $exception]);
-            throw $exception;
+            $this->logAndThrow('Error reading secret from OpenBao', $this->withoutArguments($exception));
         }
 
         try {
@@ -105,5 +106,28 @@ class OpenBao
             logger()->alert('Error decoding response from OpenBao', ['exception' => $exception]);
             throw $exception;
         }
+    }
+
+    /**
+     * Log the exception as an alert and throw it.
+     */
+    private function logAndThrow(string $message, Exception $exception): never
+    {
+        logger()->alert($message, ['exception' => $exception]);
+        throw $exception;
+    }
+
+    /**
+     * Make a new exception with the same class and message, but with a trace that starts in this
+     * gateway. The trace of an HTTP client exception has the request body and headers (the AppRole
+     * credentials and the token) as arguments of the HTTP client frames.
+     */
+    private function withoutArguments(Exception $exception): Exception
+    {
+        return match (true) {
+            $exception instanceof RequestException => new RequestException($exception->response),
+            $exception instanceof ConnectionException => new ConnectionException($exception->getMessage(), $exception->getCode()),
+            default => new RuntimeException(get_class($exception).': '.$exception->getMessage(), $exception->getCode()),
+        };
     }
 }
