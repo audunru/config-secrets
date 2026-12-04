@@ -2,6 +2,7 @@
 
 use audunru\ConfigSecrets\ConfigProviders\ArrayConfigProvider;
 use audunru\ConfigSecrets\ConfigProviders\AwsConfigProvider;
+use audunru\ConfigSecrets\ConfigProviders\OpenBaoConfigProvider;
 
 return [
     /*
@@ -138,6 +139,72 @@ return [
 
             'tag-key' => env('AWS_SECRETS_TAG_KEY', ''),
             'tag-value' => env('AWS_SECRETS_TAG_VALUE', ''),
+
+            /*
+            |--------------------------------------------------------------------------
+            | Override configuration with secrets
+            |--------------------------------------------------------------------------
+            |
+            | Secrets will override existing configuration variables if they are listed here.
+            |
+            */
+
+            'configuration' => [
+                // A configuration key ("dot notation" is used) will have its value replaced by a secret
+                // 'app.key'                             => 'APP_KEY',
+                // 'database.connections.mysql.password' => 'DB_PASSWORD',
+            ],
+        ],
+        'openbao' => [
+            'provider' => OpenBaoConfigProvider::class,
+
+            /*
+            |--------------------------------------------------------------------------
+            | Log
+            |--------------------------------------------------------------------------
+            |
+            | Set to true to log how many configuration values this provider supplied.
+            |
+            */
+
+            'log' => false,
+
+            /*
+            |--------------------------------------------------------------------------
+            | Address
+            |--------------------------------------------------------------------------
+            |
+            | Base URL of the OpenBao (or HashiCorp Vault) server, for example
+            | http://openbao:8200.
+            |
+            */
+
+            'address' => env('OPENBAO_ADDR'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | AppRole credentials
+            |--------------------------------------------------------------------------
+            |
+            | The role ID and secret ID used to log in with the AppRole auth method.
+            |
+            */
+
+            'role-id' => env('OPENBAO_ROLE_ID'),
+            'secret-id' => env('OPENBAO_SECRET_ID'),
+
+            /*
+            |--------------------------------------------------------------------------
+            | KV v2 mount and path
+            |--------------------------------------------------------------------------
+            |
+            | The mount of the KV v2 secrets engine and the path of the secret in the
+            | mount, for example "myapp/production". Only this one path is read.
+            |
+            */
+
+            'mount' => env('OPENBAO_MOUNT', 'secret'),
+            'path' => env('OPENBAO_PATH'),
 
             /*
             |--------------------------------------------------------------------------
