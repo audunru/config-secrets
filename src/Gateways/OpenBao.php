@@ -3,9 +3,11 @@
 namespace audunru\ConfigSecrets\Gateways;
 
 use Exception;
+use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 use JsonException;
@@ -102,9 +104,10 @@ class OpenBao
             }
 
             return $data;
-        } catch (JsonException|UnexpectedValueException $exception) {
-            logger()->alert('Error decoding response from OpenBao', ['exception' => $exception]);
-            throw $exception;
+        } catch (JsonException $exception) {
+            $this->logAndThrow('Error decoding response from OpenBao', new JsonException($exception->getMessage(), $exception->getCode()));
+        } catch (UnexpectedValueException $exception) {
+            $this->logAndThrow('Error decoding response from OpenBao', $exception);
         }
     }
 
@@ -119,13 +122,17 @@ class OpenBao
 
     /**
      * Make a new exception with the same class and message, but with a trace that starts in this
-     * gateway. The trace of an HTTP client exception has the request body and headers (the AppRole
-     * credentials and the token) as arguments of the HTTP client frames.
+     * gateway and no previous exception. The trace of an HTTP client exception has the request body
+     * and headers (the AppRole credentials and the token) as arguments of the HTTP client frames, and
+     * its response keeps the request in its transfer stats. The new response has only the status and
+     * the body of the error response.
      */
-    private function withoutArguments(Exception $exception): Exception
+    private function withoutArguments(#[SensitiveParameter] Exception $exception): Exception
     {
         return match (true) {
-            $exception instanceof RequestException => new RequestException($exception->response),
+            $exception instanceof RequestException => new RequestException(new Response(
+                new PsrResponse($exception->response->status(), [], $exception->response->body())
+            )),
             $exception instanceof ConnectionException => new ConnectionException($exception->getMessage(), $exception->getCode()),
             default => new RuntimeException(get_class($exception).': '.$exception->getMessage(), $exception->getCode()),
         };

@@ -4,9 +4,9 @@ namespace audunru\ConfigSecrets\Tests\Unit;
 
 use audunru\ConfigSecrets\Gateways\OpenBao;
 use audunru\ConfigSecrets\Services\UpdateConfiguration;
+use audunru\ConfigSecrets\Tests\Fixtures\ReachableStrings;
 use Exception;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -66,11 +66,11 @@ class OpenBaoTest extends TestCase
         $this->assertSame(['DB_PASSWORD' => 'secret-password'], $secrets->toArray());
         Http::assertSentCount(2);
         Http::assertSentInOrder([
-            fn (Request $request) => $request->method() === 'POST'
+            fn ($request) => $request->method() === 'POST'
                 && $request->url() === self::LOGIN_URL
                 && $request->data() === ['role_id' => 'role-123', 'secret_id' => 'secret-456']
                 && ! $request->hasHeader('X-Vault-Token'),
-            fn (Request $request) => $request->method() === 'GET'
+            fn ($request) => $request->method() === 'GET'
                 && $request->url() === self::READ_URL
                 && $request->hasHeader('X-Vault-Token', 's.token'),
         ]);
@@ -85,8 +85,8 @@ class OpenBaoTest extends TestCase
         $this->getSecrets(address: 'http://openbao:8200/', mount: '/secret/', path: '/myapp/production/');
 
         Http::assertSentInOrder([
-            fn (Request $request) => $request->url() === self::LOGIN_URL,
-            fn (Request $request) => $request->url() === self::READ_URL,
+            fn ($request) => $request->url() === self::LOGIN_URL,
+            fn ($request) => $request->url() === self::READ_URL,
         ]);
     }
 
@@ -212,13 +212,18 @@ class OpenBaoTest extends TestCase
             'login 403' => ['login', 403, 'secret-456'],
             'read connection error' => ['read', 'connection', 's.token'],
             'read 404' => ['read', 404, 's.token'],
+            'read body that is cut off' => ['read', 'cut-off', 'secret-password'],
         ];
     }
 
     #[DataProvider('httpErrors')]
-    public function test_credentials_are_not_in_stack_traces(string $request, int|string $error, string $credential)
+    public function test_credentials_are_not_in_exceptions(string $request, int|string $error, string $credential)
     {
-        $failure = $error === 'connection' ? Http::failedConnection() : Http::response([], $error);
+        $failure = match ($error) {
+            'connection' => Http::failedConnection(),
+            'cut-off' => Http::response('{"data":{"data":{"DB_PASSWORD":"secret-password"'),
+            default => Http::response([], $error),
+        };
         $responses = $request === 'login'
             ? [self::LOGIN_URL => $failure]
             : $this->fakeLogin() + [self::READ_URL => $failure];
@@ -239,20 +244,7 @@ class OpenBaoTest extends TestCase
         $this->assertNotNull($exception);
         Log::shouldHaveReceived('alert')->once()->with(Mockery::any(), ['exception' => $exception]);
 
-        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
-            $strings = [];
-            $frames = array_filter(
-                $current->getTrace(),
-                fn (array $frame) => ! str_starts_with($frame['class'] ?? '', 'audunru\\ConfigSecrets\\Tests\\')
-                    && ! str_starts_with($frame['class'] ?? '', 'PHPUnit\\'),
-            );
-            $args = array_map(fn (array $frame) => $frame['args'] ?? [], $frames);
-            array_walk_recursive($args, function ($value) use (&$strings) {
-                if (is_string($value)) {
-                    $strings[] = $value;
-                }
-            });
-            $this->assertNotContains($credential, $strings);
-        }
+        $matches = array_filter(ReachableStrings::from($exception), fn (string $value) => str_contains($value, $credential));
+        $this->assertSame([], array_values($matches));
     }
 }
