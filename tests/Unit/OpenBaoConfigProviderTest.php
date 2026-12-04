@@ -10,6 +10,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Orchestra\Testbench\TestCase;
+use SensitiveParameterValue;
 
 class OpenBaoConfigProviderTest extends TestCase
 {
@@ -171,5 +172,24 @@ class OpenBaoConfigProviderTest extends TestCase
         } finally {
             $this->assertEquals('original-password', config('database.connections.mysql.password'));
         }
+    }
+
+    public function test_options_are_hidden_in_stack_traces()
+    {
+        $ignoreArgs = ini_set('zend.exception_ignore_args', '0');
+        Http::fake([self::LOGIN_URL => Http::response([], 403)]);
+
+        try {
+            ConfigSecretsServiceProvider::updateConfiguration(app());
+            $exception = null;
+        } catch (RequestException $caught) {
+            $exception = $caught;
+        } finally {
+            ini_set('zend.exception_ignore_args', $ignoreArgs);
+        }
+
+        $frame = collect($exception?->getTrace())->firstWhere('class', OpenBaoConfigProvider::class);
+        $this->assertNotNull($frame);
+        $this->assertInstanceOf(SensitiveParameterValue::class, $frame['args'][0]);
     }
 }

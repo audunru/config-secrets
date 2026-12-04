@@ -5,12 +5,13 @@ namespace audunru\ConfigSecrets\ConfigProviders;
 use audunru\ConfigSecrets\Contracts\ConfigProvider;
 use audunru\ConfigSecrets\Gateways\OpenBao;
 use Illuminate\Support\Arr;
+use SensitiveParameter;
 
 class OpenBaoConfigProvider implements ConfigProvider
 {
     public function __construct(private OpenBao $openBao) {}
 
-    public function getConfiguration(array $options): array
+    public function getConfiguration(#[SensitiveParameter] array $options): array
     {
         $secrets = $this->openBao->getSecrets(
             (string) Arr::get($options, 'address'),
