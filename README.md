@@ -137,7 +137,7 @@ Namespaces (`X-Vault-Namespace`) are not supported. Vault Enterprise works only 
 
 #### Testing your application
 
-`bootstrap/app.php` updates the configuration at each test boot, before your test can call `Http::fake()`. After that, `ConfigSecretsServiceProvider::updateConfiguration(app())` does nothing. Thus do not list `openbao` in `environments.testing`; use the `array` provider there. To test the OpenBao provider anyway:
+`bootstrap/app.php` updates the configuration at each test boot, before your test can call `Http::fake()`. After that, `ConfigSecretsServiceProvider::updateConfiguration(app())` does nothing. Thus do not list `openbao` in `environments.testing`; use the `array` provider there. To test the OpenBao provider anyway, set the environment in the test itself:
 
 ```php
 use audunru\ConfigSecrets\Services\UpdateConfiguration;
@@ -146,6 +146,7 @@ Http::fake([
     'http://openbao:8200/v1/auth/approle/login' => Http::response(['auth' => ['client_token' => 'token']]),
     'http://openbao:8200/v1/secret/data/myapp/testing' => Http::response(['data' => ['data' => ['DB_PASSWORD' => 'secret']]]),
 ]);
+config(['config-secrets.environments.testing' => ['openbao' => ['path' => 'myapp/testing']]]);
 UpdateConfiguration::flush();
 (app(UpdateConfiguration::class))();
 ```
