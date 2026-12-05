@@ -3,7 +3,7 @@
 [![Build Status](https://github.com/audunru/config-secrets/actions/workflows/validate.yml/badge.svg)](https://github.com/audunru/config-secrets/actions/workflows/validate.yml)
 [![Coverage Status](https://coveralls.io/repos/github/audunru/config-secrets/badge.svg?branch=main)](https://coveralls.io/github/audunru/config-secrets?branch=main)
 
-Retrieve secrets from AWS Secrets Manager and override config variables in Laravel.
+Retrieve secrets from AWS Secrets Manager or OpenBao (or HashiCorp Vault) and override config variables in Laravel.
 
 As an example, you could store your database password in AWS Secrets Manager instead of your .env file. This package does not modify your .env file or config files. Instead, the configuration values are set using Laravel's `config()` helper right after your application has started.
 
@@ -30,7 +30,7 @@ php artisan vendor:publish --tag=config-secrets-config
 
 ## Step 3: Edit configuration
 
-This package supports two config providers: `aws` retrieves secrets from AWS Secrets Manager, and the `array` provider simply retrieves them from [config-secrets.php](config/config-secrets.php).
+This package supports three config providers: `aws` retrieves secrets from AWS Secrets Manager, `openbao` retrieves them from OpenBao or HashiCorp Vault, and the `array` provider simply retrieves them from [config-secrets.php](config/config-secrets.php).
 
 ### Aws
 
@@ -65,6 +65,90 @@ You can set `region`, `secret-name`, `tag-key` and `tag-value` for each environm
         'aws' => ['secret-name' => 'my_app_production'],
     ],
 ],
+```
+
+### OpenBao
+
+The `openbao` provider reads one secret from the KV v2 secrets engine of [OpenBao](https://openbao.org/). It logs in with the AppRole auth method. It also works with HashiCorp Vault, because Vault has the same API (see [HashiCorp Vault](#hashicorp-vault)). Other auth methods and KV v1 are not supported.
+
+In OpenBao:
+
+1. Enable the KV v2 secrets engine, for example at the mount `secret`: `bao secrets enable -path=secret kv-v2`
+2. Write the secret as key/value pairs: `bao kv put secret/myapp/production DB_PASSWORD=secret-password`. You can prefix a value with `base64:` followed by a base64 encoded string, as for `aws`.
+3. Write a policy that allows `read` on this one path only, for example in `myapp.hcl`, and add it with `bao policy write myapp myapp.hcl`:
+
+   ```hcl
+   path "secret/data/myapp/production" {
+     capabilities = ["read"]
+   }
+   ```
+
+4. Enable AppRole (`bao auth enable approle`) and make a role with this policy and a batch token:
+
+   ```sh
+   bao write auth/approle/role/myapp token_policies=myapp token_type=batch token_ttl=1m token_max_ttl=1m
+   ```
+
+   The package logs in at each config update and does not revoke the token. A batch token is cheap, is not stored, and expires by itself. HashiCorp recommends batch tokens for AppRole.
+
+5. Read the role ID (`bao read auth/approle/role/myapp/role-id`) and make a secret ID (`bao write -f auth/approle/role/myapp/secret-id`).
+
+In your Laravel application:
+
+1. Set `OPENBAO_ADDR` (for example `http://openbao:8200`), `OPENBAO_ROLE_ID`, `OPENBAO_SECRET_ID` and `OPENBAO_PATH` (for example `myapp/production`) in `.env`. Set `OPENBAO_MOUNT` only if the mount is not `secret`.
+2. Map Laravel configuration keys to secret keys under the `openbao` provider's `configuration` section in [config-secrets.php](config/config-secrets.php).
+3. List `openbao` for your environments under `environments`. You can set `path` (and `mount`) for each environment, so the path of each environment is in source control:
+
+   ```php
+   'environments' => [
+       'staging' => [
+           'openbao' => ['path' => 'myapp/staging'],
+       ],
+       'production' => [
+           'openbao' => ['path' => 'myapp/production'],
+       ],
+   ],
+   ```
+
+If you published `config-secrets.php` before the `openbao` provider was added, copy the `openbao` entry from [config-secrets.php](config/config-secrets.php) into your file. Laravel merges only the top-level keys of a package config.
+
+Values that are not strings (numbers, booleans, arrays and null) go into the configuration with their JSON type. The `base64:` prefix applies only to strings.
+
+Every error stops the application: an empty option, a network error, a login error, a path that does not exist or a response that is not valid JSON is logged as an alert, and the exception is thrown again. Thus your application never starts with partial configuration.
+
+#### HashiCorp Vault
+
+The provider also works with HashiCorp Vault, because the AppRole login and the KV v2 API are the same. Use `vault` where the examples above use `bao`. You can give the provider a different key, and you can change the env var names in your published config:
+
+```php
+'providers' => [
+    'vault' => [
+        'provider' => OpenBaoConfigProvider::class,
+        'address' => env('VAULT_ADDR'),
+        // ...
+    ],
+],
+'environments' => [
+    'production' => ['vault'],
+],
+```
+
+Namespaces (`X-Vault-Namespace`) are not supported. Vault Enterprise works only in the root namespace, and HCP Vault Dedicated does not work.
+
+#### Testing your application
+
+`bootstrap/app.php` updates the configuration at each test boot, before your test can call `Http::fake()`. After that, `ConfigSecretsServiceProvider::updateConfiguration(app())` does nothing. Thus do not list `openbao` in `environments.testing`; use the `array` provider there. To test the OpenBao provider anyway, set the environment in the test itself:
+
+```php
+use audunru\ConfigSecrets\Services\UpdateConfiguration;
+
+Http::fake([
+    'http://openbao:8200/v1/auth/approle/login' => Http::response(['auth' => ['client_token' => 'token']]),
+    'http://openbao:8200/v1/secret/data/myapp/testing' => Http::response(['data' => ['data' => ['DB_PASSWORD' => 'secret']]]),
+]);
+config(['config-secrets.environments.testing' => ['openbao' => ['path' => 'myapp/testing']]]);
+UpdateConfiguration::flush();
+(app(UpdateConfiguration::class))();
 ```
 
 ## Array
