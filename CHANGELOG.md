@@ -1,3 +1,9 @@
+# [8.2.0](https://github.com/audunru/config-secrets/compare/v8.1.0...v8.2.0) (2026-12-05)
+
+### Features
+
+* add OpenBao config provider ([#144](https://github.com/audunru/config-secrets/issues/144)) ([c243fba](https://github.com/audunru/config-secrets/commit/c243fbaca9e24a8b2dd2e99cafd16fe3dcde93d6))
+
 # [8.1.0](https://github.com/audunru/config-secrets/compare/v8.0.1...v8.1.0) (2026-11-23)
 
 
