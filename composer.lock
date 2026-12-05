@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b3650fecbd7c06937fcfef30aee0f71a",
+    "content-hash": "a273283550bb02ae5e7e747bdcb25e7d",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -8148,7 +8148,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-04T13:20:01+00:00"
+            "time": "2026-10-04T13:20:01+00:00",
+            "published-time": "2026-10-04T13:38:48+00:00"
         },
         {
             "name": "phpunit/php-code-coverage",
@@ -10332,5 +10333,5 @@
         "php": "^8.3"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
