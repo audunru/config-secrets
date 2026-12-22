@@ -1,3 +1,11 @@
+# [9.0.0](https://github.com/audunru/config-secrets/compare/v8.2.0...v9.0.0) (2026-12-22)
+
+* feat!: require PHP 8.4 ([#149](https://github.com/audunru/config-secrets/issues/149)) ([85c6d78](https://github.com/audunru/config-secrets/commit/85c6d78e221e1043c1a462b2a46a32ae5ef7dce2))
+
+### BREAKING CHANGES
+
+* PHP 8.4 is now the minimum required version.
+
 # [8.2.0](https://github.com/audunru/config-secrets/compare/v8.1.0...v8.2.0) (2026-12-05)
 
 ### Features
